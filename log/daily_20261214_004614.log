@@ -1,0 +1,2 @@
+2026-12-14 00:46:35 | ERROR | cdi: falha na extração (TransientError: HTTP 503)
+2026-12-14 00:46:57 | ERROR | dolar_ptax: falha na extração (TransientError: HTTP 503)
