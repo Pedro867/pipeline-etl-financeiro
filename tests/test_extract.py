@@ -193,22 +193,35 @@ def test_fetch_sgs_client_errors_are_not_retried(fake_get, sleeps, status, body)
     assert sleeps == []
 
 
-def test_fetch_sgs_html_page_with_status_200_is_an_error(fake_get, sleeps):
-    # Código de série inexistente: HTTP 200 com página HTML.
+def test_fetch_sgs_html_page_with_status_200_is_retried_and_then_an_error(fake_get, sleeps):
+    # Código de série inexistente ou instabilidade do gateway: HTTP 200 com página HTML.
     calls = fake_get(make_response(200, HTML_PAGE, content_type="text/html; charset=pt-br"))
 
-    with pytest.raises(ValueError, match="não é JSON"):
+    with pytest.raises(extract.TransientError, match="não é JSON"):
         extract.fetch_sgs(99999999, START, END)
-    assert len(calls) == 1
+    assert len(calls) == extract.MAX_ATTEMPTS
 
 
-def test_fetch_sgs_missing_content_type_is_an_error(fake_get, sleeps):
+def test_fetch_sgs_html_page_with_status_200_recovers_on_retry(fake_get, sleeps):
+    # Caso de 15 e 16/12/2026: o BCB devolveu uma resposta que não era JSON e depois voltou ao normal.
+    calls = fake_get(
+        make_response(200, HTML_PAGE, content_type="text/html; charset=pt-br"),
+        make_response(200, SGS_DATA),
+    )
+
+    assert extract.fetch_sgs(1, START, END) == SGS_DATA
+    assert len(calls) == 2
+    assert sleeps == [10]
+
+
+def test_fetch_sgs_missing_content_type_is_retried_and_then_an_error(fake_get, sleeps):
     response = make_response(200, SGS_DATA)
     del response.headers["Content-Type"]
-    fake_get(response)
+    calls = fake_get(response)
 
-    with pytest.raises(ValueError, match="não é JSON"):
+    with pytest.raises(extract.TransientError, match="não é JSON"):
         extract.fetch_sgs(1, START, END)
+    assert len(calls) == extract.MAX_ATTEMPTS
 
 
 def test_fetch_sgs_json_that_is_not_a_list_is_an_error(fake_get, sleeps):

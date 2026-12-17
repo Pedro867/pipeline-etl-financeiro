@@ -69,9 +69,11 @@ def fetch_sgs(code: int, start: date, end: date) -> list[dict]:
         if response.status_code == 429 or response.status_code >= 500:
             raise TransientError(f"HTTP {response.status_code}")
         response.raise_for_status()
-        # Código de série inexistente responde HTTP 200 com uma página HTML.
+        # HTTP 200 com página HTML: o SGS responde assim para código de série inexistente, mas também
+        # em instabilidade do gateway (visto em 15 e 16/12/2026, com o código 1 válido). Como os dois casos
+        # são indistinguíveis, é retentado; se persistir, o erro final lembra de conferir o código.
         if "application/json" not in response.headers.get("Content-Type", ""):
-            raise ValueError(f"resposta do SGS não é JSON (código {code} existe?)")
+            raise TransientError(f"resposta do SGS não é JSON (instabilidade, ou código {code} não existe?)")
         data = response.json()
         if not isinstance(data, list):
             raise ValueError(f"formato inesperado na resposta do SGS: {str(data)[:200]}")
