@@ -15,8 +15,9 @@ SGS_URL = (
     "?formato=json&dataInicial={start}&dataFinal={end}"
 )
 
-MAX_ATTEMPTS = 3  # 1 tentativa + 2 retentativas
-RETRY_INTERVAL_SECONDS = 10
+RETRY_INTERVALS_SECONDS = (10, 30, 90)  # espera antes de cada retentativa (cobre cerca de 2 min)
+MAX_ATTEMPTS = len(RETRY_INTERVALS_SECONDS) + 1  # 1 tentativa + 3 retentativas
+BODY_EXCERPT_CHARS = 300
 TIMEOUT_SECONDS = 60
 
 logger = logging.getLogger(__name__)
@@ -46,11 +47,12 @@ def _with_retry(request: Callable[[], list[dict]], source: str) -> list[dict]:
         except TRANSIENT_ERRORS as error:
             if attempt == MAX_ATTEMPTS:
                 raise
+            interval = RETRY_INTERVALS_SECONDS[attempt - 1]
             logger.warning(
                 "%s: tentativa %d/%d falhou (%s: %s); nova tentativa em %d s",
-                source, attempt, MAX_ATTEMPTS, type(error).__name__, error, RETRY_INTERVAL_SECONDS,
+                source, attempt, MAX_ATTEMPTS, type(error).__name__, error, interval,
             )
-            time.sleep(RETRY_INTERVAL_SECONDS)
+            time.sleep(interval)
 
 
 def fetch_sgs(code: int, start: date, end: date) -> list[dict]:
@@ -73,7 +75,12 @@ def fetch_sgs(code: int, start: date, end: date) -> list[dict]:
         # em instabilidade do gateway (visto em 15 e 16/12/2026, com o código 1 válido). Como os dois casos
         # são indistinguíveis, é retentado; se persistir, o erro final lembra de conferir o código.
         if "application/json" not in response.headers.get("Content-Type", ""):
-            raise TransientError(f"resposta do SGS não é JSON (instabilidade, ou código {code} não existe?)")
+            # URL e início do corpo, numa linha só, para o log mostrar o que o SGS devolveu (sem cabeçalhos).
+            excerpt = " ".join(response.text.split())[:BODY_EXCERPT_CHARS]
+            raise TransientError(
+                f"resposta do SGS não é JSON (instabilidade, ou código {code} não existe?); "
+                f"url={url}; corpo={excerpt!r}"
+            )
         data = response.json()
         if not isinstance(data, list):
             raise ValueError(f"formato inesperado na resposta do SGS: {str(data)[:200]}")

@@ -34,7 +34,7 @@ def test_retry_recovers_after_transient_errors(sleeps):
         return outcome
 
     assert extract._with_retry(request, "fonte") == [1]
-    assert sleeps == [10, 10]
+    assert sleeps == [10, 30]
 
 
 def test_retry_gives_up_after_three_attempts(sleeps):
@@ -46,8 +46,8 @@ def test_retry_gives_up_after_three_attempts(sleeps):
 
     with pytest.raises(extract.TransientError):
         extract._with_retry(request, "fonte")
-    assert len(calls) == extract.MAX_ATTEMPTS == 3
-    assert sleeps == [10, 10]  # não espera depois da última tentativa
+    assert len(calls) == extract.MAX_ATTEMPTS == 4
+    assert sleeps == [10, 30, 90]  # não espera depois da última tentativa
 
 
 def test_retry_does_not_retry_non_transient_errors(sleeps):
@@ -70,8 +70,8 @@ def test_retry_logs_warning_for_each_failed_attempt(sleeps, caplog):
     with pytest.raises(requests.Timeout):
         extract._with_retry(request, "SGS 12")
     warnings = [r for r in caplog.records if r.levelname == "WARNING"]
-    assert len(warnings) == 2
-    assert "SGS 12: tentativa 1/3 falhou" in warnings[0].getMessage()
+    assert len(warnings) == 3
+    assert "SGS 12: tentativa 1/4 falhou" in warnings[0].getMessage()
 
 
 @pytest.mark.parametrize(
@@ -94,7 +94,7 @@ def test_transient_errors_are_retried(error, sleeps):
 
     with pytest.raises(type(error)):
         extract._with_retry(request, "fonte")
-    assert len(calls) == 3
+    assert len(calls) == extract.MAX_ATTEMPTS
 
 
 # fetch_sgs
@@ -214,6 +214,19 @@ def test_fetch_sgs_html_page_with_status_200_recovers_on_retry(fake_get, sleeps)
     assert sleeps == [10]
 
 
+def test_fetch_sgs_non_json_error_message_has_url_and_body_excerpt(fake_get, sleeps):
+    body = "<html>\n  <title>Manutenção</title>\n" + "x" * 1000 + "</html>"
+    fake_get(make_response(200, body, content_type="text/html"))
+
+    with pytest.raises(extract.TransientError) as error:
+        extract.fetch_sgs(1, START, END)
+    message = str(error.value)
+    assert "bcdata.sgs.1/dados?formato=json&dataInicial=01/10/2026&dataFinal=28/10/2026" in message
+    assert "<html> <title>Manutenção</title>" in message  # quebras de linha viram espaço
+    assert "x" * 1000 not in message  # só o início do corpo
+    assert "\n" not in message
+
+
 def test_fetch_sgs_missing_content_type_is_retried_and_then_an_error(fake_get, sleeps):
     response = make_response(200, SGS_DATA)
     del response.headers["Content-Type"]
@@ -257,7 +270,7 @@ def test_fetch_sgs_server_error_on_all_attempts(fake_get, sleeps):
 
     with pytest.raises(extract.TransientError, match="HTTP 503"):
         extract.fetch_sgs(1, START, END)
-    assert len(calls) == 3
+    assert len(calls) == extract.MAX_ATTEMPTS
 
 
 @pytest.mark.parametrize("error", [requests.Timeout("lento"), requests.ConnectionError("sem rede")])
@@ -265,7 +278,7 @@ def test_fetch_sgs_retries_network_errors(fake_get, sleeps, error):
     calls = fake_get(error, error, make_response(200, SGS_DATA))
 
     assert extract.fetch_sgs(1, START, END) == SGS_DATA
-    assert len(calls) == 3
+    assert len(calls) == 3  # duas falhas e o sucesso
 
 
 def test_fetch_sgs_network_error_on_all_attempts(fake_get, sleeps):
@@ -273,7 +286,7 @@ def test_fetch_sgs_network_error_on_all_attempts(fake_get, sleeps):
 
     with pytest.raises(requests.ConnectionError):
         extract.fetch_sgs(1, START, END)
-    assert len(calls) == 3
+    assert len(calls) == extract.MAX_ATTEMPTS
 
 
 # fetch_yfinance
@@ -373,7 +386,7 @@ def test_fetch_yfinance_transient_error_on_all_attempts(fake_ticker, sleeps):
 
     with pytest.raises(YFRateLimitError):
         extract.fetch_yfinance("^BVSP", START, END)
-    assert len(calls) == 3
+    assert len(calls) == extract.MAX_ATTEMPTS
 
 
 def test_fetch_yfinance_unexpected_error_is_not_retried(fake_ticker, sleeps):
