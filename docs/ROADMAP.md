@@ -68,7 +68,7 @@ Todas as decisões abaixo dependem de aprovação.
   - ✅ Quando não há dado, nenhum arquivo é salvo. A próxima execução pede de novo a partir do mesmo ponto.
 - ✅ Tratamento de erros e retentativas nas chamadas às fontes (ver [CONTEXT.md](CONTEXT.md#mapa-de-erros-das-fontes)).
   - ✅ Mapear os tipos de erro de cada fonte.
-  - ✅ 1 tentativa + 2 retentativas (3 tentativas no total), com intervalo fixo de 10 s.
+  - ✅ 1 tentativa + 3 retentativas (4 tentativas no total), com espera crescente de 10 s, 30 s e 90 s (revisado em 17/12/2026; antes eram 3 tentativas com 10 s fixos).
   - ✅ Timeout de 60 s por requisição.
   - ✅ Retentar só os erros passageiros (coluna "Retentar?" do mapa).
   - ✅ Se todas as tentativas falharem, registrar o erro em log e seguir para as outras séries.

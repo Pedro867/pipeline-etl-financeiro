@@ -102,10 +102,11 @@ Levantado com testes nas fontes em 28/10/2026. A coluna "Retentar?" foi aprovada
 | Período de um dia só (`dataInicial` = `dataFinal`) | HTTP 400, `DataFinal deve ser maior que dataInicial.` | Evitado no código: a `dataFinal` vai para o dia seguinte |
 | Data em formato inválido | HTTP 400, `Invalid initial date` | Não: é erro no código |
 | Janela maior que 10 anos (série diária) | HTTP 406, "janela de consulta de, no máximo, 10 anos" | Não: é erro no código (os 5 anos estão dentro do limite) |
-| Código de série inexistente | ⚠️ **HTTP 200** com uma **página HTML** ("Requisição inválida!"), depois de cerca de 30 s | Não: é erro de configuração. O status 200 sozinho não basta; é preciso validar o `Content-Type` ou se o corpo é JSON. |
+| Código de série inexistente | ⚠️ **HTTP 200** com uma **página HTML** ("Requisição inválida!"), depois de cerca de 30 s | Sim, desde 17/12/2026 (ver registro de decisões): a mesma resposta (HTTP 200 sem JSON) apareceu em 15 e 16/12/2026 com o código 1 válido, em instabilidade do BCB. O status 200 sozinho não basta; é preciso validar o `Content-Type`. |
 | Timeout ou falha de conexão (`requests.Timeout`, `ConnectionError`) | Não observado (esperado em instabilidade) | Sim |
 | Erro do servidor (HTTP 5xx) ou excesso de requisições (429) | Não observado (esperado em instabilidade) | Sim |
-| Corpo que não é JSON, ou JSON fora do formato `[{"data", "valor"}]` | Não observado | Não: o `fetch_sgs` trata como erro, sem retentar, e a série é registrada no log como falha |
+| Corpo que não é JSON (`Content-Type` diferente de JSON) | Observado em 15 e 16/12/2026 (série 1, que existe) | Sim (ver a linha do código inexistente) |
+| JSON fora do formato `[{"data", "valor"}]` | Não observado | Não: o `fetch_sgs` trata como erro, sem retentar, e a série é registrada no log como falha |
 
 **yfinance**
 
@@ -388,3 +389,5 @@ As métricas 1.6 (base 100), 2.7 (simulação de R$ 1.000.000,00) e 3.3 (drawdow
 | 2026-11-02 | Dashboard: o "?" de cada cartão do Resumo traz um texto mais completo sobre o indicador (o que é, quem calcula, como é usado e o que o número mostra). Na aba Bolsa, a legenda da comparação com o CDI explica que o Ibovespa é um índice de retorno total. | Ajuda quem não é da área a ler os números. Deixa claro que a comparação Ibovespa × CDI é feita em bases iguais. | ✅ |
 | 2026-11-02 | Público-alvo do dashboard: os **assessores de investimento**. O README explica, para cada pergunta do assessor, a visualização que a responde. | Definição do responsável pelo projeto. Conclui a entrega de documentação do dashboard. | ✅ |
 | 2026-11-02 | **Revisão da estrutura de 27/10:** o `src/load.py` foi removido. A carga (gravação dos parquet da silver e da gold) fica no `src/transform.py`. | O arquivo estava vazio desde a criação; a gravação sempre aconteceu junto da transformação. | ✅ |
+| 2026-12-17 | **Revisão da decisão de 28/10:** resposta do SGS com HTTP 200 e `Content-Type` diferente de JSON passa a ser **retentada** (`TransientError`). Se persistir, a série é registrada no log como falha, com a mensagem "instabilidade, ou código não existe?", a URL e os primeiros 300 caracteres do corpo (numa linha só, sem cabeçalhos). | O PTAX (código 1, válido) falhou em 15 e 16/12/2026 com essa resposta, e ela não era retentada. Um código inexistente dá a mesma resposta, então ele também passa a ser retentado (custa cerca de 2 min a mais antes de falhar). A URL e o corpo no log permitem confirmar o que o BCB devolveu, o que não foi possível nessas falhas. | ✅ |
+| 2026-12-17 | **Revisão da decisão de 28/10:** a retentativa passa de 3 tentativas com 10 s fixos para **4 tentativas (1 + 3 retentativas), com espera crescente de 10 s, 30 s e 90 s**, nas duas fontes (SGS e yfinance). O timeout de 60 s por requisição continua. | O SGS retornou HTTP 503 em 14/12/2026 por mais tempo que os cerca de 20 s cobertos antes (CDI e PTAX falharam). A nova janela cobre cerca de 2 min. | ✅ |
