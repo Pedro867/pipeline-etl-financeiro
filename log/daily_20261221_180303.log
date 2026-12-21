@@ -1,0 +1,1 @@
+2026-12-21 18:05:16 | ERROR | cdi: falha na extração (TransientError: resposta do SGS não é JSON (instabilidade, ou código 12 não existe?); url=https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=18/12/2026&dataFinal=21/12/2026; corpo='')
